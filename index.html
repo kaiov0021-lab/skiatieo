@@ -17,6 +17,28 @@ button{font:22px Impact,sans-serif;background:#100;color:#f33;border:2px solid #
   <div><button data-k="left">◀</button><button data-k="right">▶</button></div>
   <div><button data-k="lance">Lança</button><button data-k="jump">Pular</button></div>
 </div>
+<style>
+.box{position:fixed;top:4px;right:4px;font:11px Arial,sans-serif;color:#777;text-align:right;z-index:2}
+.box summary{cursor:pointer;opacity:.7}
+.box input,.box button{font:11px Arial,sans-serif;height:auto;min-width:0;width:110px;margin:2px;padding:4px;border-width:1px;border-radius:4px;background:#100;color:#eee;border:1px solid #600}
+.box div{background:#000d;padding:4px;display:flex;flex-direction:column;align-items:flex-end}
+[hidden]{display:none!important}
+</style>
+<details class="box" id="login"><summary>login</summary><div>
+  <input id="user" placeholder="usuário" autocomplete="off">
+  <input id="pass" type="password" placeholder="senha">
+  <button id="enter">Entrar</button><span id="msg"></span>
+</div></details>
+<details class="box" id="dev" hidden open><summary>desenvolvedor</summary><div>
+  <button data-dev="f0">Fase 1</button><button data-dev="f1">Fase 2</button><button data-dev="f2">Fase 3</button><button data-dev="f3">Fase 4</button><button data-dev="f4">Fase 5</button>
+  <button data-dev="skip">Concluir fase</button>
+  <button data-dev="god">Imortal: não</button>
+  <button data-dev="inf">Lanças infinitas: não</button>
+  <button data-dev="scare">Testar susto</button>
+  <button data-dev="win">Agradecimentos</button>
+  <button data-dev="menu">Tela de título</button>
+  <button data-dev="out">Sair</button>
+</div></details>
 <script>
 const cv = document.getElementById('c'), g = cv.getContext('2d');
 const T = 40, FLOOR = 360, DUR = 60;
@@ -152,7 +174,7 @@ function advance(){
   else if (state === 'win') { phase = 0; state = 'menu'; }
 }
 const MAP = {ArrowLeft:'left', KeyA:'left', ArrowRight:'right', KeyD:'right', ArrowUp:'jump', KeyW:'jump', Space:'jump', KeyX:'lance', KeyJ:'lance', Enter:'go'};
-addEventListener('keydown', e => { const k = MAP[e.code]; if (k) { e.preventDefault(); if (!e.repeat) press(k); } });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = MAP[e.code]; if (k) { e.preventDefault(); if (!e.repeat) press(k); } });
 addEventListener('keyup', e => { if (MAP[e.code]) release(MAP[e.code]); });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 document.querySelectorAll('button').forEach(b => {
@@ -161,7 +183,9 @@ document.querySelectorAll('button').forEach(b => {
 });
 cv.onpointerdown = () => { if (state !== 'play') advance(); };
 
-function caught(){ state = 'caught'; scareT = 0; scream(); }
+function caught(force){
+  if (god && !force) { s.x = p.x-300; if (p.y > 450) { p.y = 100; p.vy = 0; } return; }
+  state = 'caught'; scareT = 0; scream(); }
 
 function update(dt){
   const W = 26, H = 46;
@@ -174,6 +198,7 @@ function update(dt){
   if (move && col(edge) !== -1 && p.y+H > FLOOR-height(edge)*T+1) nx = move > 0 ? edge*T-W-.01 : (edge+1)*T+.01;
   p.x = nx;
   sfx(dt, move);
+  if (infinite) { uses = 3; cool = 0; }
   p.coyote = p.ground ? .1 : p.coyote - dt;
   if (p.buffer > 0 && p.coyote > 0) { p.vy = -620; p.coyote = 0; p.buffer = 0; beep(380, .08, 'square', .04); }
   const before = p.y+H;
@@ -375,12 +400,42 @@ function draw(){
   }
 }
 
+// Modo desenvolvedor
+let dev = false, god = false, infinite = false;
+const el = id => document.getElementById(id);
+function login(){
+  if (el('user').value.trim() === 'adm' && el('pass').value === 'arrozcomtudo') { dev = true; el('msg').textContent = ''; }
+  else el('msg').textContent = 'Usuário ou senha errados';
+  el('pass').value = '';
+}
+el('enter').onclick = login;
+el('pass').onkeydown = e => { if (e.key === 'Enter') { e.target.blur(); login(); } };
+document.querySelectorAll('[data-dev]').forEach(b => b.onclick = () => {
+  const a = b.dataset.dev; b.blur();
+  if (!unlocked) unlock();
+  if (a[0] === 'f') { phase = +a[1]; start(); }
+  if (a === 'skip' && state === 'play') time = 0;
+  if (a === 'god') { god = !god; b.textContent = 'Imortal: ' + (god ? 'sim' : 'não'); }
+  if (a === 'inf') { infinite = !infinite; b.textContent = 'Lanças infinitas: ' + (infinite ? 'sim' : 'não'); }
+  if (a === 'scare') { if (state !== 'play') start(); caught(true); }
+  if (a === 'win') state = 'win';
+  if (a === 'menu') { phase = 0; state = 'menu'; }
+  if (a === 'out') {
+    dev = god = infinite = false; phase = 0; state = 'menu';
+    document.querySelector('[data-dev=god]').textContent = 'Imortal: não';
+    document.querySelector('[data-dev=inf]').textContent = 'Lanças infinitas: não';
+  }
+  if (a !== 'god' && a !== 'inf') el('dev').open = false;
+});
+
 let last = performance.now();
 function loop(now){
   const dt = Math.min(.033, (now - last)/1000); last = now; t += dt;
   if (state === 'play') update(dt);
   if (state === 'caught') scareT += dt;
   syncMusic();
+  el('login').hidden = dev || state !== 'menu';
+  el('dev').hidden = !dev;
   draw();
   requestAnimationFrame(loop);
 }
